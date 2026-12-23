@@ -105,7 +105,7 @@ func RemoveJSComment(data string) string {
 				inComment = true
 				i++
 				continue
-			} else if nextChar == '/' {
+			} else if nextChar == '/' && (i == 0 || data[i-1] != ':') {
 				inSingleLineComment = true
 				i++
 				continue

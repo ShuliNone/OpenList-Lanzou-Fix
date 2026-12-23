@@ -315,6 +315,9 @@ var findDownPageParamReg = regexp.MustCompile(`<iframe.*?src="(.+?)"`)
 // 获取文件ID
 var findFileIDReg = regexp.MustCompile(`'/ajax(?:file|m)\.php\?file=(\d+)'`)
 
+// 密码分享页可能使用相对路径或 apifile 绝对地址
+var pwdAjaxUrlReg = regexp.MustCompile(`['"]((?:https://apifile\d*\.woozooo\.com)?/ajax(?:file|m)\.php\?file=\d+)['"]`)
+
 // 2026-10 改版：文件页将下载参数移入 /fn? 内页，接口变为 apifile 绝对地址并携带签名
 var (
 	fnDomainReg   = regexp.MustCompile(`var\s+domain[12]\s*=\s*'([^']*(?:ajaxfile|ajaxm)\.php\?file=(\d+)[^']*)'`)
@@ -442,13 +445,20 @@ func (d *LanZou) getFilesByShareUrl(shareID, pwd string, sharePageData string) (
 		}
 		param["p"] = pwd
 
-		matches := findFileIDReg.FindStringSubmatch(sharePageData)
+		matches := pwdAjaxUrlReg.FindStringSubmatch(sharePageData)
 		if len(matches) < 2 {
 			return nil, fmt.Errorf("not find file id")
 		}
-		ajaxUrl := d.ShareUrl + matches[0][1:len(matches[0])-1]
+		ajaxUrl := matches[1]
+		client := d
+		if strings.HasPrefix(ajaxUrl, "/") {
+			ajaxUrl = d.ShareUrl + ajaxUrl
+		} else {
+			// 跨域请求不携带网盘账号的 Cookie
+			client = &LanZou{Addition: Addition{UserAgent: d.UserAgent}}
+		}
 		var resp FileShareInfoAndUrlResp[string]
-		_, err = d.post(ajaxUrl, func(req *resty.Request) { req.SetFormData(param) }, &resp)
+		_, err = client.post(ajaxUrl, func(req *resty.Request) { req.SetFormData(param) }, &resp)
 		if err != nil {
 			return nil, err
 		}
